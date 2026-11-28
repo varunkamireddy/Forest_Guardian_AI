@@ -1,0 +1,39 @@
+{
+  "seed": 42,
+  "environment": {
+    "python_version": "3.13.14",
+    "tensorflow_version": "2.21.0",
+    "keras_version": "3.15.1",
+    "cpu_architecture": "Intel64 Family 6 Model 197 Stepping 2, GenuineIntel",
+    "gpu_device": "None (CPU)",
+    "gpu_available": false
+  },
+  "models": {
+    "m4": {
+      "model_name": "mobilenet_ft",
+      "total_params_stage2": 2259265,
+      "trainable_params_stage2": 1512001,
+      "best_epoch_stage1": 3,
+      "best_epoch_stage2": 1,
+      "best_epoch": 1,
+      "best_val_loss_stage1": 0.17702248692512512,
+      "best_val_loss_stage2": 0.1995907723903656,
+      "training_time_sec": 604.4,
+      "file_size_mb": 20.73,
+      "saved_model_path": "models/m4_mobilenet_ft_seed42.keras"
+    },
+    "m5": {
+      "model_name": "mobilenet_cbam",
+      "total_params_stage2": 2670403,
+      "trainable_params_stage2": 1923139,
+      "best_epoch_stage1": 1,
+      "best_epoch_stage2": 1,
+      "best_epoch": 1,
+      "best_val_loss_stage1": 0.18815000355243683,
+      "best_val_loss_stage2": 0.2064918726682663,
+      "training_time_sec": 629.92,
+      "file_size_mb": 25.45,
+      "saved_model_path": "models/m5_mobilenet_cbam_seed42.keras"
+    }
+  }
+}

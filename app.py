@@ -5,338 +5,229 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.cm as cm
+
 import tensorflow as tf
+import keras
 from tensorflow.keras.models import load_model
 from tensorflow.keras.applications.mobilenet_v2 import preprocess_input as mobilenet_preprocess
 from tensorflow.keras.applications.resnet50 import preprocess_input as resnet_preprocess
 
+# Import CBAMBlock so M5 (mobilenet_cbam) loads cleanly
+from step2_train_m4_m5 import CBAMBlock
+
+
 # ==============================================================================
-# 1. PAGE CONFIGURATION & INJECTED STYLES (NEXT-GEN CYBER-FOREST SYSTEM)
+# 1. PAGE CONFIGURATION & MINIMAL DESIGN SYSTEM (LINEAR / VERCEL STYLE)
 # ==============================================================================
 st.set_page_config(
-    page_title="Forest Guardian AI — Autonomous Wildfire Vision Suite",
-    page_icon="🌲",
+    page_title="Forest Guardian AI — Wildfire Vision Suite",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# Advanced CSS System (Dark Glassmorphism, Neon Emerald & Crimson Accents)
+# Minimal Dark Slate Custom CSS System
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-    /* Global Dark Theme Overrides */
+    /* Hide default Streamlit chrome */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header[data-testid="stHeader"] {background: transparent;}
+    div[data-testid="stDecoration"] {display: none;}
+
+    /* Base Typography & Background */
     html, body, [class*="css"], .stApp {
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-        background-color: #070a0f !important;
-        color: #f1f5f9 !important;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background-color: #0B0F14 !important;
+        color: #F1F5F9 !important;
     }
-    
+
     .stAppViewContainer {
-        background: radial-gradient(circle at 50% 0%, #0d1b1e 0%, #070a0f 70%) !important;
+        background-color: #0B0F14 !important;
     }
 
     /* Main Container Padding */
     .main .block-container {
         padding-top: 1.5rem;
-        padding-bottom: 3rem;
+        padding-bottom: 2.5rem;
         max-width: 1320px;
     }
 
-    /* Glassmorphism Cards */
-    .glass-card {
-        background: rgba(15, 23, 42, 0.65);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
+    /* Minimal Card */
+    .app-card {
+        background: #121821;
         border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 16px;
-        padding: 24px;
-        margin-bottom: 24px;
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-        transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-    }
-    
-    .glass-card:hover {
-        border-color: rgba(16, 185, 129, 0.25);
-        box-shadow: 0 12px 40px 0 rgba(16, 185, 129, 0.08);
-    }
-
-    /* Header Navbar Banner */
-    .command-header {
-        background: linear-gradient(135deg, rgba(6, 78, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 60%, rgba(2, 44, 34, 0.9) 100%);
-        border: 1px solid rgba(16, 185, 129, 0.3);
-        border-radius: 20px;
-        padding: 28px 36px;
-        margin-bottom: 24px;
-        box-shadow: 0 0 30px rgba(6, 78, 59, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-        position: relative;
-        overflow: hidden;
-    }
-
-    .command-header::before {
-        content: '';
-        position: absolute;
-        top: 0; left: 0; right: 0; height: 2px;
-        background: linear-gradient(90deg, #10b981, #34d399, #059669);
-    }
-    
-    .header-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 16px;
-    }
-
-    .brand-title {
-        font-size: 2.3rem;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        color: #ffffff;
-        margin: 0;
-        display: flex;
-        align-items: center;
-        gap: 14px;
-    }
-
-    .brand-subtitle {
-        font-size: 1.05rem;
-        color: #a7f3d0;
-        margin-top: 6px;
-        font-weight: 400;
-    }
-
-    /* Status Pill Badge */
-    .status-badge {
-        background: rgba(16, 185, 129, 0.12);
-        border: 1px solid rgba(16, 185, 129, 0.35);
-        color: #34d399;
-        padding: 8px 18px;
-        border-radius: 9999px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.85rem;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        box-shadow: 0 0 15px rgba(16, 185, 129, 0.2);
-    }
-
-    .pulse-dot {
-        width: 9px;
-        height: 9px;
-        background-color: #34d399;
-        border-radius: 50%;
-        box-shadow: 0 0 10px #34d399;
-        animation: pulse 2s infinite;
-    }
-
-    @keyframes pulse {
-        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
-        70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
-        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
-    }
-
-    /* Academic Disclaimer Card */
-    .disclaimer-card {
-        background: rgba(245, 158, 11, 0.08);
-        border: 1px solid rgba(245, 158, 11, 0.25);
-        border-left: 4px solid #f59e0b;
         border-radius: 12px;
-        padding: 16px 20px;
-        color: #fef3c7;
-        font-size: 0.9rem;
-        line-height: 1.5;
-        margin-bottom: 24px;
+        padding: 20px 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
     }
 
-    /* Sidebar Styles */
+    /* Sidebar Styling */
     section[data-testid="stSidebar"] {
-        background-color: #0b0f17 !important;
+        background-color: #0E141D !important;
         border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
     }
-    
-    .sidebar-widget {
-        background: rgba(15, 23, 42, 0.8);
+
+    .sidebar-card {
+        background: #121821;
         border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 14px;
-        padding: 18px;
-        margin-top: 14px;
-        margin-bottom: 18px;
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-top: 10px;
+        margin-bottom: 16px;
     }
 
-    .sidebar-widget-title {
+    .sidebar-label {
         font-family: 'JetBrains Mono', monospace;
-        font-size: 0.75rem;
-        font-weight: 700;
+        font-size: 0.72rem;
+        font-weight: 600;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: #64748b;
-        margin-bottom: 10px;
+        letter-spacing: 0.06em;
+        color: #94A3B8;
+        margin-bottom: 8px;
     }
 
-    /* Tabs Override */
+    /* Clean Tabs */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 10px;
-        background-color: rgba(15, 23, 42, 0.8);
-        padding: 8px;
-        border-radius: 14px;
+        gap: 6px;
+        background-color: #121821;
+        padding: 6px;
+        border-radius: 10px;
         border: 1px solid rgba(255, 255, 255, 0.08);
+        margin-bottom: 20px;
     }
 
     .stTabs [data-baseweb="tab"] {
-        height: 48px;
-        border-radius: 10px;
-        padding: 0 24px;
-        font-weight: 600;
-        font-size: 0.95rem;
-        color: #94a3b8;
+        height: 40px;
+        border-radius: 8px;
+        padding: 0 20px;
+        font-weight: 500;
+        font-size: 0.9rem;
+        color: #94A3B8;
         border: none !important;
         background-color: transparent;
-        transition: all 0.25s ease;
+        transition: all 0.2s ease;
     }
 
     .stTabs [aria-selected="true"] {
-        background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
-        color: #ffffff !important;
-        box-shadow: 0 4px 16px rgba(5, 150, 105, 0.35) !important;
+        background-color: #1E293B !important;
+        color: #FFFFFF !important;
+        font-weight: 600 !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
     }
 
-    /* Detection Result Alerts */
-    .fire-alert-box {
-        background: linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(127, 29, 29, 0.35) 100%);
-        border: 1px solid rgba(239, 68, 68, 0.5);
-        border-left: 6px solid #ef4444;
-        border-radius: 14px;
-        padding: 22px 26px;
-        margin-bottom: 20px;
-        box-shadow: 0 0 30px rgba(239, 68, 68, 0.25);
+    /* Verdict Alert Cards */
+    .fire-verdict-box {
+        background: rgba(239, 68, 68, 0.08);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        border-left: 4px solid #EF4444;
+        border-radius: 10px;
+        padding: 18px 22px;
+        margin-bottom: 18px;
     }
 
-    .fire-alert-title {
-        color: #fca5a5;
-        font-size: 1.5rem;
-        font-weight: 800;
-        display: flex;
-        align-items: center;
-        gap: 12px;
+    .fire-verdict-title {
+        color: #F87171;
+        font-size: 1.3rem;
+        font-weight: 700;
         letter-spacing: -0.01em;
     }
 
-    .safe-alert-box {
-        background: linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 78, 59, 0.35) 100%);
-        border: 1px solid rgba(16, 185, 129, 0.5);
-        border-left: 6px solid #10b981;
-        border-radius: 14px;
-        padding: 22px 26px;
-        margin-bottom: 20px;
-        box-shadow: 0 0 30px rgba(16, 185, 129, 0.25);
+    .safe-verdict-box {
+        background: rgba(16, 185, 129, 0.08);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        border-left: 4px solid #10B981;
+        border-radius: 10px;
+        padding: 18px 22px;
+        margin-bottom: 18px;
     }
 
-    .safe-alert-title {
-        color: #6ee7b7;
-        font-size: 1.5rem;
-        font-weight: 800;
-        display: flex;
-        align-items: center;
-        gap: 12px;
+    .safe-verdict-title {
+        color: #34D399;
+        font-size: 1.3rem;
+        font-weight: 700;
         letter-spacing: -0.01em;
     }
 
     /* Metric KPI Cards */
-    .cyber-kpi {
-        background: rgba(15, 23, 42, 0.7);
+    .metric-kpi {
+        background: #121821;
         border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 14px;
-        padding: 20px;
-        position: relative;
-        overflow: hidden;
-        transition: all 0.25s ease;
+        border-radius: 10px;
+        padding: 18px;
+        transition: border-color 0.2s ease;
     }
 
-    .cyber-kpi:hover {
-        transform: translateY(-3px);
-        border-color: rgba(16, 185, 129, 0.4);
-        box-shadow: 0 8px 24px rgba(16, 185, 129, 0.15);
+    .metric-kpi:hover {
+        border-color: rgba(255, 255, 255, 0.18);
     }
 
-    .cyber-kpi-label {
+    .metric-kpi-label {
         font-family: 'JetBrains Mono', monospace;
-        font-size: 0.78rem;
+        font-size: 0.72rem;
         font-weight: 600;
-        color: #94a3b8;
+        color: #94A3B8;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
     }
 
-    .cyber-kpi-value {
-        font-size: 2.1rem;
-        font-weight: 800;
-        color: #ffffff;
+    .metric-kpi-value {
+        font-size: 1.85rem;
+        font-weight: 700;
+        color: #FFFFFF;
         line-height: 1.1;
     }
 
-    .cyber-kpi-sub {
-        font-size: 0.8rem;
-        color: #34d399;
-        font-weight: 600;
-        margin-top: 8px;
+    .metric-kpi-sub {
+        font-size: 0.78rem;
+        color: #64748B;
+        font-weight: 500;
+        margin-top: 6px;
     }
 
-    /* Styled Confusion Matrix Grid */
-    .cm-table-custom {
-        width: 100%;
-        border-collapse: separate;
-        border-spacing: 8px;
-        margin-top: 14px;
-    }
-
-    .cm-cell-custom {
-        border-radius: 10px;
-        padding: 18px;
+    /* Page Footer */
+    .page-footer {
         text-align: center;
-        font-family: 'JetBrains Mono', monospace;
-    }
-
-    .cm-cell-tp { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
-    .cm-cell-tn { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
-    .cm-cell-fp { background: rgba(245, 158, 11, 0.18); color: #fde047; border: 1px solid rgba(245, 158, 11, 0.4); }
-    .cm-cell-fn { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
-
-    /* Footer */
-    .cyber-footer {
-        text-align: center;
-        padding: 36px 0 12px 0;
-        color: #64748b;
-        font-size: 0.88rem;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        margin-top: 50px;
+        color: #64748B;
+        font-size: 0.78rem;
+        padding: 24px 0 12px 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        margin-top: 40px;
     }
 </style>
 """, unsafe_allow_html=True)
 
 
 # ==============================================================================
-# 2. HELPER FUNCTIONS & CACHING
+# 2. HELPER FUNCTIONS, CACHING & GRAD-CAM
 # ==============================================================================
 @st.cache_resource
 def load_cached_model(filepath):
     """Load Keras model with resource caching."""
     if not os.path.exists(filepath):
         return None
-    return load_model(filepath)
+    try:
+        return keras.models.load_model(filepath)
+    except Exception:
+        return load_model(filepath)
+
 
 def load_json_metrics(filepath):
     """Load pre-computed test metrics."""
     if not os.path.exists(filepath):
         return None
     try:
-        with open(filepath, 'r') as f:
+        with open(filepath, "r") as f:
             return json.load(f)
     except Exception:
         return None
+
 
 def load_csv_history(filepath):
     """Load epoch training history CSV logs."""
@@ -348,105 +239,193 @@ def load_csv_history(filepath):
         return None
 
 
+def generate_gradcam_overlay(img_pil, model, model_id="M4"):
+    """
+    Generate Grad-CAM heatmap overlay for M4 (out_relu) or M5 (CBAMBlock).
+    """
+    raw_arr = np.array(img_pil.resize((224, 224)), dtype=np.float32)
+    prep_arr = mobilenet_preprocess(raw_arr.copy())
+    tensor = tf.expand_dims(prep_arr, axis=0)
+
+    if model_id == "M4":
+        base = model.get_layer("mobilenetv2_1.00_224")
+        gap = model.get_layer("global_avg_pool")
+        drop = model.get_layer("dropout_head")
+        dense = model.get_layer("fire_output")
+
+        with tf.GradientTape() as tape:
+            feats = base(tensor, training=False)
+            tape.watch(feats)
+            h = gap(feats)
+            h = drop(h, training=False)
+            preds = dense(h)
+            fire_score = 1.0 - preds
+        grads = tape.gradient(fire_score, feats)
+    else:  # M5
+        base = model.get_layer("mobilenetv2_1.00_224")
+        cbam = model.get_layer("cbam_block")
+        gap = model.get_layer("global_avg_pool")
+        drop = model.get_layer("dropout_head")
+        dense = model.get_layer("fire_output")
+
+        with tf.GradientTape() as tape:
+            base_out = base(tensor, training=False)
+            feats = cbam(base_out)
+            tape.watch(feats)
+            h = gap(feats)
+            h = drop(h, training=False)
+            preds = dense(h)
+            fire_score = 1.0 - preds
+        grads = tape.gradient(fire_score, feats)
+
+    weights = tf.reduce_mean(grads, axis=(1, 2))[0]
+    cam = tf.reduce_sum(tf.multiply(weights, feats[0]), axis=-1)
+    cam = tf.maximum(cam, 0.0)
+    max_cam = tf.reduce_max(cam)
+    if max_cam > 0:
+        cam = cam / max_cam
+    cam_arr = cam.numpy()
+
+    cam_resized = Image.fromarray(np.uint8(255 * cam_arr)).resize((224, 224), Image.Resampling.BILINEAR)
+    cam_norm = np.array(cam_resized, dtype=np.float32) / 255.0
+
+    cmap = matplotlib.colormaps["jet"]
+    heatmap_rgb = cmap(cam_norm)[:, :, :3]
+    overlay = np.clip(0.55 * (raw_arr / 255.0) + 0.45 * heatmap_rgb, 0.0, 1.0)
+    return Image.fromarray(np.uint8(255 * overlay))
+
+
 # ==============================================================================
 # 3. MAIN APPLICATION ENGINE
 # ==============================================================================
 def main():
     # --------------------------------------------------------------------------
-    # A. HERO COMMAND BAR & DISCLAIMER
+    # A. TOP HEADER & STATUS PILL
     # --------------------------------------------------------------------------
     st.markdown("""
-    <div class="command-header">
-        <div class="header-row">
-            <div>
-                <div class="brand-title">
-                    <span>🌲 Forest Guardian AI</span>
-                </div>
-                <div class="brand-subtitle">
-                    Autonomous Wildfire Neural Detection & Multi-Architecture Benchmarking Suite
-                </div>
-            </div>
-            <div class="status-badge">
-                <span class="pulse-dot"></span>
-                <span>SYSTEM ONLINE • TENSORFLOW 2.x</span>
-            </div>
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 16px; margin-bottom: 24px;">
+        <div>
+            <h1 style="font-size: 1.75rem; font-weight: 700; margin: 0; color: #FFFFFF; letter-spacing: -0.02em;">Forest Guardian AI</h1>
+            <p style="font-size: 0.9rem; color: #94A3B8; margin: 4px 0 0 0;">Wildfire Image Classification & Model Benchmarking</p>
         </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("""
-    <div class="disclaimer-card">
-        <strong>⚠️ Academic & Evaluation Scope:</strong> Forest Guardian AI is a high-precision computer vision evaluation suite trained on benchmark forestry datasets. It operates in offline inference mode and is <strong>not</strong> connected directly to live satellite telemetry or municipal emergency dispatch systems.
+        <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); color: #10B981; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; font-weight: 600; padding: 6px 14px; border-radius: 9999px;">
+            Keras 3 · TF 2.21
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
     # --------------------------------------------------------------------------
     # B. SIDEBAR CONTROL PANEL
     # --------------------------------------------------------------------------
-    st.sidebar.markdown("### ⚙️ Model Architecture")
+    st.sidebar.markdown("### Model Selection")
 
     model_options = {
-        "ResNet50": {
-            "file": "resnet_model.h5",
-            "json": "resnet_test_metrics.json",
-            "csv": "resnet_history.csv",
-            "desc": "Deep Transfer Learning CNN (50 layers) fine-tuned for wildfire vision",
-            "preprocess": "resnet",
-            "badge": "🏆 Highest Precision (97.96%)",
-            "params": "23.5M parameters",
-            "size": "91.8 MB"
-        },
-        "MobileNetV2": {
-            "file": "mobilenet_model.h5",
-            "json": "mobilenet_test_metrics.json",
-            "csv": "mobilenet_history.csv",
-            "desc": "Depthwise separable lightweight CNN optimized for mobile edge hardware",
+        "M5: MobileNetV2 + CBAM": {
+            "id": "M5",
+            "file": "models/m5_mobilenet_cbam_seed42.keras",
+            "csv": "results/tables/m5_stage2_history_seed42.csv",
+            "desc": "MobileNetV2 with CBAM (Channel and Spatial Attention) and two-stage fine-tuning",
             "preprocess": "mobilenet",
-            "badge": "⚡ Edge Optimized (95.7%)",
-            "params": "2.2M parameters",
-            "size": "8.9 MB"
+            "badge": "Highest Fire Recall (98.71% | FN=7)",
+            "params": "2.67M parameters",
+            "size": "25.5 MB",
+            "val_threshold": 0.20,
+            "supports_gradcam": True
         },
-        "Custom CNN": {
+        "M4: MobileNetV2 Fine-Tuned": {
+            "id": "M4",
+            "file": "models/m4_mobilenet_ft_seed42.keras",
+            "csv": "results/tables/m4_stage2_history_seed42.csv",
+            "desc": "MobileNetV2 with top 30 layers unfrozen, trained with Adam(1e-5)",
+            "preprocess": "mobilenet",
+            "badge": "High Accuracy (97.96%)",
+            "params": "2.26M parameters",
+            "size": "20.7 MB",
+            "val_threshold": 0.15,
+            "supports_gradcam": True
+        },
+        "M3: ResNet50": {
+            "id": "M3",
+            "file": "resnet_model.h5",
+            "csv": "resnet_history.csv",
+            "desc": "50-layer residual network fine-tuned for wildfire classification",
+            "preprocess": "resnet",
+            "badge": "High Precision (97.96% Acc)",
+            "params": "23.7M parameters",
+            "size": "91.9 MB",
+            "val_threshold": 0.50,
+            "supports_gradcam": False
+        },
+        "M2: MobileNetV2 Baseline": {
+            "id": "M2",
+            "file": "mobilenet_model.h5",
+            "csv": "mobilenet_history.csv",
+            "desc": "Frozen ImageNet MobileNetV2 backbone with classification head",
+            "preprocess": "mobilenet",
+            "badge": "Edge Baseline (97.59% Acc)",
+            "params": "2.26M parameters",
+            "size": "9.0 MB",
+            "val_threshold": 0.50,
+            "supports_gradcam": False
+        },
+        "M1: Custom CNN": {
+            "id": "M1",
             "file": "custom_cnn_model.h5",
-            "json": "custom_cnn_test_metrics.json",
             "csv": "custom_cnn_history.csv",
-            "desc": "4-Layer Convolutional Neural Network trained from scratch as baseline",
+            "desc": "4-layer convolutional network trained from scratch as reference",
             "preprocess": "internal",
-            "badge": "⚙️ Baseline CNN (91.4%)",
-            "params": "1.1M parameters",
-            "size": "2.1 MB"
+            "badge": "Scratch Baseline (93.78% Acc)",
+            "params": "180K parameters",
+            "size": "2.1 MB",
+            "val_threshold": 0.50,
+            "supports_gradcam": False
         }
     }
 
     selected_model_name = st.sidebar.selectbox(
-        "Select Neural Architecture:",
+        "Active Model:",
         options=list(model_options.keys()),
-        index=0  # Default to ResNet50
+        index=0  # Default to M5
     )
 
     model_info = model_options[selected_model_name]
+    model_id = model_info["id"]
 
     st.sidebar.markdown(f"""
-    <div class="sidebar-widget">
-        <div class="sidebar-widget-title">Active Architecture Specs</div>
-        <div style="font-size: 1rem; font-weight: 800; color: #ffffff; margin-bottom: 4px;">
+    <div class="sidebar-card">
+        <div class="sidebar-label">Active Architecture</div>
+        <div style="font-size: 0.95rem; font-weight: 600; color: #FFFFFF; margin-bottom: 4px;">
             {selected_model_name}
         </div>
-        <div style="font-size: 0.82rem; color: #94a3b8; margin-bottom: 12px; line-height: 1.4;">
+        <div style="font-size: 0.82rem; color: #94A3B8; margin-bottom: 10px; line-height: 1.4;">
             {model_info['desc']}
         </div>
-        <div style="display: flex; flex-direction: column; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: #34d399;">
-            <div>• Weight File: {model_info['file']}</div>
-            <div>• Payload Size: {model_info['size']}</div>
-            <div>• Complexity: {model_info['params']}</div>
-            <div>• Preprocess Mode: {model_info['preprocess'].upper()}</div>
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #10B981; line-height: 1.6;">
+            <div>Weights: {model_info['file']}</div>
+            <div>File Size: {model_info['size']}</div>
+            <div>Parameters: {model_info['params']}</div>
+            <div>Highlight: {model_info['badge']}</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
 
+    # Threshold Slider
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("### Decision Threshold")
+    val_note = f" (Val-Tuned: {model_info['val_threshold']:.2f})" if model_info["val_threshold"] != 0.50 else ""
+    decision_threshold = st.sidebar.slider(
+        f"Fire Threshold (tau){val_note}:",
+        min_value=0.05,
+        max_value=0.95,
+        value=0.50,
+        step=0.05,
+        help="Samples with p_fire >= threshold are classified as Fire (1). Lowering threshold increases Fire Recall (fewer missed fires)."
+    )
+    st.sidebar.caption(f"Default: 0.50 | Val-Tuned: **{model_info['val_threshold']:.2f}** for {model_id}")
+
     # Load Model into Memory
     with st.sidebar:
-        with st.spinner(f"Loading {selected_model_name} weights..."):
+        with st.spinner(f"Loading {selected_model_name}..."):
             try:
                 model = load_cached_model(model_info["file"])
             except Exception as e:
@@ -454,59 +433,54 @@ def main():
                 model = None
 
         if model is not None:
-            st.success(f"✓ {selected_model_name} loaded in VRAM")
+            st.success(f"Loaded {model_id} successfully")
         else:
             st.error(f"Model file `{model_info['file']}` not found.")
 
     # --------------------------------------------------------------------------
-    # C. TABS NAVIGATION (4 REIMAGINED WORKSPACES)
+    # C. TABS NAVIGATION (4 CLEAN SHORT TITLES)
     # --------------------------------------------------------------------------
     tab1, tab2, tab3, tab4 = st.tabs([
-        "🔮 Real-Time Inference",
-        "📊 Model Evaluation",
-        "🏆 Cross-Model Comparison",
-        "📖 System Documentation"
+        "Predict",
+        "Model Metrics",
+        "Benchmarks",
+        "Architecture"
     ])
 
     # ==========================================================================
-    # WORKSPACE 1: REAL-TIME INFERENCE
+    # TAB 1: PREDICT (SMOOTH UPLOAD-TO-PREDICTION WORKFLOW)
     # ==========================================================================
     with tab1:
-        st.markdown("""
-        <div style="margin-bottom: 20px;">
-            <h3 style="margin: 0; font-weight: 800; color: #ffffff;">Aerial & Forest Image Classification</h3>
-            <p style="color: #94a3b8; font-size: 0.95rem; margin-top: 4px;">
-                Upload a custom forest photograph or click a pre-loaded evaluation sample to execute neural inference.
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        # Sample paths
-        sample_dir_fire = os.path.join("processed_data", "test", "Fire")
-        sample_dir_nonfire = os.path.join("processed_data", "test", "Non-Fire")
-
-        sample_fire_1 = os.path.join(sample_dir_fire, "fire_0008.jpg") if os.path.exists(sample_dir_fire) else None
-        sample_fire_2 = os.path.join(sample_dir_fire, "F_1004.jpg") if os.path.exists(sample_dir_fire) else None
-        sample_nf_1 = os.path.join(sample_dir_nonfire, "NF_1.jpg") if os.path.exists(sample_dir_nonfire) else None
-        sample_nf_2 = os.path.join(sample_dir_nonfire, "nofire_0001.jpg") if os.path.exists(sample_dir_nonfire) else None
+        sample_fire_1 = "processed_data/test/Fire/F_1004.jpg"
+        sample_fire_2 = "processed_data/test/Fire/F_1023.jpg"
+        sample_nf_1 = "processed_data/test/Non-Fire/NF_1011.jpg"
+        sample_nf_2 = "processed_data/test/Non-Fire/NF_1746.jpg"
 
         col_input, col_output = st.columns([1, 1], gap="large")
 
         with col_input:
-            st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-            st.markdown('<h4 style="margin: 0 0 14px 0; color: #ffffff;">📥 Image Input Selection</h4>', unsafe_allow_html=True)
+            st.markdown('<div class="app-card">', unsafe_allow_html=True)
+            st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.1rem; color: #FFFFFF;">Image Input</h4>', unsafe_allow_html=True)
 
             uploaded_file = st.file_uploader(
-                "Upload a high-resolution aerial or ground image:",
-                type=["jpg", "jpeg", "png"]
+                "Upload a forest or aerial image:",
+                type=["jpg", "jpeg", "png"],
+                label_visibility="collapsed"
             )
 
-            st.markdown("<p style='font-size: 0.85rem; color: #94a3b8; margin-top: 10px; margin-bottom: 6px;'><strong>Or choose a pre-loaded evaluation sample:</strong></p>", unsafe_allow_html=True)
+            st.markdown("<p style='font-size: 0.82rem; color: #94A3B8; margin-top: 14px; margin-bottom: 6px; font-weight: 500;'>Or select an evaluation sample:</p>", unsafe_allow_html=True)
 
             sample_choice = st.radio(
-                "Quick Test Presets:",
-                options=["None (Use Upload Above)", "🔥 Sample 1: Active Wildfire Aerial", "🔥 Sample 2: Forest Fire Smoke", "🌲 Sample 3: Dense Green Canopy", "🌲 Sample 4: Alpine Mountain Forest"],
-                index=0
+                "Evaluation Presets:",
+                options=[
+                    "None (Use Upload Above)",
+                    "Sample 1: Active Fire [TP] (F_1004.jpg)",
+                    "Sample 2: Hidden Ember [FN Recovery in M5] (F_1023.jpg)",
+                    "Sample 3: Dense Canopy [TN] (NF_1011.jpg)",
+                    "Sample 4: Mountain Ridge [FP Challenge] (NF_1746.jpg)"
+                ],
+                index=0,
+                label_visibility="collapsed"
             )
 
             img_input = None
@@ -517,41 +491,42 @@ def main():
                     img_input = Image.open(uploaded_file).convert("RGB")
                 except Exception as e:
                     st.error(f"Error loading uploaded file: {e}")
-            elif sample_choice == "🔥 Sample 1: Active Wildfire Aerial" and sample_fire_1:
+            elif sample_choice.startswith("Sample 1") and os.path.exists(sample_fire_1):
                 img_input = Image.open(sample_fire_1).convert("RGB")
                 preset_gt = "Fire"
-            elif sample_choice == "🔥 Sample 2: Forest Fire Smoke" and sample_fire_2:
+            elif sample_choice.startswith("Sample 2") and os.path.exists(sample_fire_2):
                 img_input = Image.open(sample_fire_2).convert("RGB")
                 preset_gt = "Fire"
-            elif sample_choice == "🌲 Sample 3: Dense Green Canopy" and sample_nf_1:
+            elif sample_choice.startswith("Sample 3") and os.path.exists(sample_nf_1):
                 img_input = Image.open(sample_nf_1).convert("RGB")
                 preset_gt = "Non-Fire"
-            elif sample_choice == "🌲 Sample 4: Alpine Mountain Forest" and sample_nf_2:
+            elif sample_choice.startswith("Sample 4") and os.path.exists(sample_nf_2):
                 img_input = Image.open(sample_nf_2).convert("RGB")
                 preset_gt = "Non-Fire"
 
+            st.markdown("<p style='font-size: 0.82rem; color: #94A3B8; margin-top: 14px; margin-bottom: 6px; font-weight: 500;'>Ground Truth Label (Verification):</p>", unsafe_allow_html=True)
             ground_truth = st.radio(
-                "Verification Ground Truth Label:",
+                "Ground Truth Label:",
                 options=["Not specified", "Fire", "Non-Fire"],
                 index=0 if sample_choice == "None (Use Upload Above)" else (1 if preset_gt == "Fire" else 2),
-                horizontal=True
+                horizontal=True,
+                label_visibility="collapsed"
             )
 
             st.markdown('</div>', unsafe_allow_html=True)
 
             if img_input is not None:
-                st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-                st.markdown('<h4 style="margin: 0 0 12px 0; color: #ffffff;">📷 Input Image Preview</h4>', unsafe_allow_html=True)
-                st.image(img_input, use_container_width=True, caption=f"Resolution: {img_input.size[0]} × {img_input.size[1]} pixels")
+                st.markdown('<div class="app-card">', unsafe_allow_html=True)
+                st.markdown('<h4 style="margin: 0 0 12px 0; font-size: 1.05rem; color: #FFFFFF;">Input Image Preview</h4>', unsafe_allow_html=True)
+                st.image(img_input, use_container_width=True, caption=f"Dimensions: {img_input.size[0]} × {img_input.size[1]} px")
                 st.markdown('</div>', unsafe_allow_html=True)
 
         with col_output:
             if img_input is not None and model is not None:
-                st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-                st.markdown('<h4 style="margin: 0 0 16px 0; color: #ffffff;">⚡ Neural Classification Output</h4>', unsafe_allow_html=True)
+                st.markdown('<div class="app-card">', unsafe_allow_html=True)
+                st.markdown('<h4 style="margin: 0 0 16px 0; font-size: 1.1rem; color: #FFFFFF;">Prediction Verdict</h4>', unsafe_allow_html=True)
 
                 try:
-                    # Preprocessing
                     img_resized = img_input.resize((224, 224))
                     img_array = np.array(img_resized, dtype=np.float32)
 
@@ -562,339 +537,334 @@ def main():
                     elif model_info["preprocess"] == "resnet":
                         input_tensor = np.expand_dims(resnet_preprocess(img_array.copy()), axis=0)
 
-                    # Model Prediction
-                    prediction_prob = float(model.predict(input_tensor, verbose=0)[0][0])
+                    # Model Prediction: raw sigmoid output is P(Non-Fire)
+                    p_non_fire = float(model.predict(input_tensor, verbose=0)[0][0])
+                    p_fire = 1.0 - p_non_fire
 
-                    # Class Mapping: 0 = Fire, 1 = Non-Fire
-                    non_fire_prob = prediction_prob
-                    fire_prob = 1.0 - prediction_prob
-
-                    if prediction_prob < 0.5:
+                    # Threshold classification
+                    if p_fire >= decision_threshold:
                         predicted_class = "Fire"
-                        confidence = fire_prob * 100.0
+                        confidence = p_fire * 100.0
                     else:
                         predicted_class = "Non-Fire"
-                        confidence = non_fire_prob * 100.0
+                        confidence = p_non_fire * 100.0
 
-                    # Render Hazard Banner
+                    # Verdict Banner
                     if predicted_class == "Fire":
                         st.markdown(f"""
-                        <div class="fire-alert-box">
-                            <div class="fire-alert-title">🔥 WILDFIRE DETECTED</div>
-                            <div style="font-size: 0.95rem; color: #fecdd3; margin-top: 8px; line-height: 1.4;">
-                                High-probability thermal anomaly / combustion signature detected with <strong>{confidence:.2f}%</strong> certainty.
+                        <div class="fire-verdict-box">
+                            <div class="fire-verdict-title">Fire Detected</div>
+                            <div style="font-size: 0.9rem; color: #FECDD3; margin-top: 6px;">
+                                Wildfire probability is <strong>{p_fire * 100:.2f}%</strong> (Confidence: {confidence:.2f}%).
                             </div>
                         </div>
                         """, unsafe_allow_html=True)
                     else:
                         st.markdown(f"""
-                        <div class="safe-alert-box">
-                            <div class="safe-alert-title">🌲 NON-FIRE / SAFE TERRAIN</div>
-                            <div style="font-size: 0.95rem; color: #a7f3d0; margin-top: 8px; line-height: 1.4;">
-                                Healthy vegetation / normal forest canopy detected with <strong>{confidence:.2f}%</strong> certainty.
+                        <div class="safe-verdict-box">
+                            <div class="safe-verdict-title">Non-Fire</div>
+                            <div style="font-size: 0.9rem; color: #A7F3D0; margin-top: 6px;">
+                                Forest canopy / non-fire terrain with <strong>{p_non_fire * 100:.2f}%</strong> probability.
                             </div>
                         </div>
                         """, unsafe_allow_html=True)
 
-                    # Probability Meters
-                    st.markdown("<h5 style='color: #ffffff; margin-top: 14px;'>Probability Distribution</h5>", unsafe_allow_html=True)
+                    # Probabilities & Confidence Bars
+                    st.markdown("<div style='font-size: 0.88rem; font-weight: 600; color: #FFFFFF; margin-bottom: 6px;'>Probabilities</div>", unsafe_allow_html=True)
+                    st.markdown(f"**Fire Probability ($p_{{\\text{{fire}}}}$):** `{p_fire * 100:.2f}%`")
+                    st.progress(float(p_fire))
 
-                    st.markdown(f"**🔥 Wildfire Probability:** `{fire_prob * 100:.2f}%`")
-                    st.progress(float(fire_prob))
+                    st.markdown(f"**Non-Fire Probability ($p_{{\\text{{non-fire}}}}$):** `{p_non_fire * 100:.2f}%`")
+                    st.progress(float(p_non_fire))
 
-                    st.markdown(f"**🌲 Non-Fire Canopy Probability:** `{non_fire_prob * 100:.2f}%`")
-                    st.progress(float(non_fire_prob))
-
-                    st.markdown("<hr style='border-color: rgba(255,255,255,0.08); margin: 20px 0;'>", unsafe_allow_html=True)
-
-                    # Diagnostic Tensor Drawer
+                    # Formula & Diagnostics
                     st.markdown(f"""
-                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; background: rgba(7, 10, 15, 0.8); border: 1px solid rgba(255,255,255,0.08); padding: 14px; border-radius: 10px; color: #94a3b8; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                        <div>• Active Model: {selected_model_name}</div>
-                        <div>• Raw Sigmoid: {prediction_prob:.4f}</div>
-                        <div>• Tensor Shape: (1, 224, 224, 3)</div>
-                        <div>• Confidence: {confidence:.2f}%</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; background: #0E141D; border: 1px solid rgba(255,255,255,0.08); padding: 12px 14px; border-radius: 8px; color: #94A3B8; margin-top: 16px; line-height: 1.6;">
+                        <div>Model: <strong>{model_id} ({model_info['badge']})</strong></div>
+                        <div>Output: <code>p_non_fire = {p_non_fire:.6f}</code></div>
+                        <div>Derived Score: <code>p_fire = 1.0 - p_non_fire = {p_fire:.6f}</code></div>
+                        <div>Rule: <code>p_fire ({p_fire:.4f}) {'&ge;' if p_fire >= decision_threshold else '<'} tau ({decision_threshold:.2f}) &rarr; {predicted_class.upper()}</code></div>
                     </div>
                     """, unsafe_allow_html=True)
 
-                    # Ground Truth Check
+                    # Ground truth comparison
                     if ground_truth != "Not specified":
                         st.markdown("<br>", unsafe_allow_html=True)
                         if predicted_class == ground_truth:
-                            st.success(f"✅ **Verified Match:** Model prediction ({predicted_class}) matches ground truth label ({ground_truth}).")
+                            st.success(f"Verified Match: Prediction ({predicted_class}) matches ground truth ({ground_truth}).")
                         else:
-                            st.warning(f"⚠️ **Ground Truth Variance:** Model prediction ({predicted_class}) differs from ground truth label ({ground_truth}).")
+                            st.warning(f"Ground Truth Variance: Prediction ({predicted_class}) differs from ground truth ({ground_truth}).")
+
+                    # Grad-CAM Toggle (for M4 and M5)
+                    st.markdown("<hr style='border-color: rgba(255,255,255,0.08); margin: 20px 0;'>", unsafe_allow_html=True)
+                    if model_info["supports_gradcam"]:
+                        show_gradcam = st.toggle("Show Grad-CAM Heatmap", value=True)
+                        if show_gradcam:
+                            with st.spinner(f"Computing Grad-CAM overlay for {model_id}..."):
+                                overlay_img = generate_gradcam_overlay(img_input, model, model_id)
+
+                            gc1, gc2 = st.columns(2)
+                            with gc1:
+                                st.image(img_input.resize((224, 224)), use_container_width=True, caption="Original Input (224×224)")
+                            with gc2:
+                                layer_name = "out_relu" if model_id == "M4" else "CBAMBlock"
+                                st.image(overlay_img, use_container_width=True, caption=f"Grad-CAM Heatmap ({layer_name})")
+
+                            st.markdown(f"""
+                            <div style="font-size: 0.8rem; color: #94A3B8; background: #0E141D; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); margin-top: 8px;">
+                                Warm colored regions highlight features in <code>{layer_name}</code> driving the wildfire score (<code>p_fire = {p_fire:.3f}</code>).
+                            </div>
+                            """, unsafe_allow_html=True)
+                    else:
+                        st.info("Grad-CAM visualization is supported for M4 (MobileNetV2 FT) and M5 (MobileNetV2 + CBAM). Select M4 or M5 in the sidebar to view attention heatmaps.")
 
                 except Exception as e:
-                    st.error(f"Inference execution error: {str(e)}")
+                    st.error(f"Inference error: {str(e)}")
 
                 st.markdown('</div>', unsafe_allow_html=True)
 
             elif img_input is None:
                 st.markdown("""
-                <div style="background: rgba(15, 23, 42, 0.4); border: 2px dashed rgba(255, 255, 255, 0.12); border-radius: 16px; padding: 60px 24px; text-align: center; color: #64748b;">
-                    <div style="font-size: 3rem; margin-bottom: 14px;">🛰️</div>
-                    <div style="font-weight: 700; font-size: 1.15rem; color: #cbd5e1;">Awaiting Image Input</div>
-                    <div style="font-size: 0.9rem; margin-top: 6px;">Select an evaluation sample or upload an image on the left panel to execute real-time neural inference.</div>
+                <div style="background: #121821; border: 1px dashed rgba(255, 255, 255, 0.15); border-radius: 12px; padding: 60px 24px; text-align: center; color: #64748B;">
+                    <div style="font-weight: 600; font-size: 1.05rem; color: #CBD5E1;">Awaiting Image Input</div>
+                    <div style="font-size: 0.85rem; margin-top: 6px;">Select an evaluation sample or upload an image on the left to view inference results.</div>
                 </div>
                 """, unsafe_allow_html=True)
 
     # ==========================================================================
-    # WORKSPACE 2: MODEL EVALUATION DASHBOARD
+    # TAB 2: MODEL METRICS
     # ==========================================================================
     with tab2:
         st.markdown(f"""
-        <div style="margin-bottom: 20px;">
-            <h3 style="margin: 0; font-weight: 800; color: #ffffff;">Test Dataset Performance — {selected_model_name}</h3>
-            <p style="color: #94a3b8; font-size: 0.95rem; margin-top: 4px;">
-                Comprehensive empirical metrics calculated on the untouched test dataset (1,077 benchmark samples).
+        <div style="margin-bottom: 18px;">
+            <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #FFFFFF;">Test Dataset Performance: {selected_model_name}</h3>
+            <p style="color: #94A3B8; font-size: 0.88rem; margin-top: 4px;">
+                Evaluated on the independent test dataset (1,077 images: 542 Fire, 535 Non-Fire).
             </p>
         </div>
         """, unsafe_allow_html=True)
 
-        metrics = load_json_metrics(model_info["json"])
+        full_metrics_path = "results/tables/full_metrics_seed42.csv"
+        if os.path.exists(full_metrics_path):
+            fm_df = pd.read_csv(full_metrics_path)
+            model_row = fm_df[fm_df["Model"].str.startswith(model_id)]
+            if not model_row.empty:
+                r = model_row.iloc[0]
+                k1, k2, k3, k4 = st.columns(4)
 
-        if metrics is None:
-            st.error(f"Unable to load metrics JSON file `{model_info['json']}`.")
-        else:
-            # Cyber KPI Grid
-            k1, k2, k3, k4 = st.columns(4)
+                with k1:
+                    st.markdown(f"""
+                    <div class="metric-kpi">
+                        <div class="metric-kpi-label">Overall Accuracy</div>
+                        <div class="metric-kpi-value">{r['Accuracy'] * 100:.2f}%</div>
+                        <div class="metric-kpi-sub">95% CI: {r['Acc_95CI']}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
-            with k1:
-                st.markdown(f"""
-                <div class="cyber-kpi">
-                    <div class="cyber-kpi-label">Overall Accuracy</div>
-                    <div class="cyber-kpi-value">{metrics['accuracy'] * 100:.2f}%</div>
-                    <div class="cyber-kpi-sub">✓ Top Benchmark Score</div>
-                </div>
-                """, unsafe_allow_html=True)
+                with k2:
+                    st.markdown(f"""
+                    <div class="metric-kpi">
+                        <div class="metric-kpi-label">Fire Recall</div>
+                        <div class="metric-kpi-value" style="color: #F87171;">{r['Fire_Recall'] * 100:.2f}%</div>
+                        <div class="metric-kpi-sub">95% CI: {r['Recall_95CI']}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
-            with k2:
-                st.markdown(f"""
-                <div class="cyber-kpi">
-                    <div class="cyber-kpi-label">Macro F1-Score</div>
-                    <div class="cyber-kpi-value">{metrics['macro_f1'] * 100:.2f}%</div>
-                    <div class="cyber-kpi-sub">✓ Class Balance</div>
-                </div>
-                """, unsafe_allow_html=True)
+                with k3:
+                    st.markdown(f"""
+                    <div class="metric-kpi">
+                        <div class="metric-kpi-label">ROC-AUC Score</div>
+                        <div class="metric-kpi-value">{r['ROC_AUC'] * 100:.2f}%</div>
+                        <div class="metric-kpi-sub">PR-AUC: {r['PR_AUC'] * 100:.2f}%</div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
-            with k3:
-                st.markdown(f"""
-                <div class="cyber-kpi">
-                    <div class="cyber-kpi-label">ROC-AUC Score</div>
-                    <div class="cyber-kpi-value">{metrics['roc_auc'] * 100:.2f}%</div>
-                    <div class="cyber-kpi-sub">✓ Discriminative Power</div>
-                </div>
-                """, unsafe_allow_html=True)
+                with k4:
+                    st.markdown(f"""
+                    <div class="metric-kpi">
+                        <div class="metric-kpi-label">False Negatives</div>
+                        <div class="metric-kpi-value" style="color: #34D399;">{r['FN']}</div>
+                        <div class="metric-kpi-sub">False Positives: {r['FP']}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
-            with k4:
-                st.markdown(f"""
-                <div class="cyber-kpi">
-                    <div class="cyber-kpi-label">Fire Recall</div>
-                    <div class="cyber-kpi-value">{metrics['fire_recall'] * 100:.2f}%</div>
-                    <div class="cyber-kpi-sub" style="color: #fca5a5;">⚠️ Critical Safety Metric</div>
-                </div>
-                """, unsafe_allow_html=True)
+                st.markdown("<br>", unsafe_allow_html=True)
 
-            st.markdown("<br>", unsafe_allow_html=True)
+                c1, c2 = st.columns([1, 1], gap="large")
+                with c1:
+                    st.markdown('<div class="app-card">', unsafe_allow_html=True)
+                    st.markdown('<h4 style="margin: 0 0 16px 0; font-size: 1.05rem; color: #FFFFFF;">Class Metrics</h4>', unsafe_allow_html=True)
+                    mc1, mc2, mc3 = st.columns(3)
+                    mc1.metric("Fire Precision", f"{r['Fire_Precision'] * 100:.2f}%")
+                    mc2.metric("Fire F1-Score", f"{r['Fire_F1'] * 100:.2f}%")
+                    mc3.metric("Specificity", f"{r['Specificity'] * 100:.2f}%")
 
-            col_detail1, col_detail2 = st.columns([1, 1], gap="large")
+                    st.markdown(f"""
+                    <div style="font-size: 0.82rem; color: #94A3B8; background: #0E141D; padding: 12px 14px; border-radius: 8px; margin-top: 16px; border: 1px solid rgba(255,255,255,0.08);">
+                        <strong>Brier Score:</strong> <code>{r['Brier_Score']:.4f}</code> | <strong>Balanced Accuracy:</strong> <code>{r['Balanced_Accuracy'] * 100:.2f}%</code><br>
+                        Lower Brier score indicates sharper probabilistic calibration.
+                    </div>
+                    """, unsafe_allow_html=True)
+                    st.markdown('</div>', unsafe_allow_html=True)
 
-            with col_detail1:
-                st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-                st.markdown('<h4 style="margin: 0 0 16px 0; color: #ffffff;">📊 Class-Specific Metrics</h4>', unsafe_allow_html=True)
+                with c2:
+                    st.markdown('<div class="app-card">', unsafe_allow_html=True)
+                    st.markdown(f'<h4 style="margin: 0 0 12px 0; font-size: 1.05rem; color: #FFFFFF;">Confusion Matrix ({model_id})</h4>', unsafe_allow_html=True)
+                    tp = 542 - int(r['FN'])
+                    fn = int(r['FN'])
+                    fp = int(r['FP'])
+                    tn = 535 - fp
+                    st.markdown(f"""
+                    <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-family: 'JetBrains Mono', monospace; text-align: center;">
+                        <tr>
+                            <th style="color: #94A3B8; font-size: 0.78rem;">Actual \\ Pred</th>
+                            <th style="color: #F87171; font-size: 0.78rem;">Predicted FIRE</th>
+                            <th style="color: #34D399; font-size: 0.78rem;">Predicted NON-FIRE</th>
+                        </tr>
+                        <tr>
+                            <td style="color: #CBD5E1; font-weight: 600; font-size: 0.8rem;">Actual FIRE (542)</td>
+                            <td style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 6px; padding: 12px;">
+                                <div style="font-size: 1.2rem; font-weight: 700; color: #34D399;">{tp}</div>
+                                <div style="font-size: 0.7rem; color: #A7F3D0;">True Positive (TP)</div>
+                            </td>
+                            <td style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 6px; padding: 12px;">
+                                <div style="font-size: 1.2rem; font-weight: 700; color: #F87171;">{fn}</div>
+                                <div style="font-size: 0.7rem; color: #FECDD3;">False Negative (FN)</div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="color: #CBD5E1; font-weight: 600; font-size: 0.8rem;">Actual NON-FIRE (535)</td>
+                            <td style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 12px;">
+                                <div style="font-size: 1.2rem; font-weight: 700; color: #FBBF24;">{fp}</div>
+                                <div style="font-size: 0.7rem; color: #FEF08A;">False Positive (FP)</div>
+                            </td>
+                            <td style="background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 6px; padding: 12px;">
+                                <div style="font-size: 1.2rem; font-weight: 700; color: #60A5FA;">{tn}</div>
+                                <div style="font-size: 0.7rem; color: #BFDBFE;">True Negative (TN)</div>
+                            </td>
+                        </tr>
+                    </table>
+                    """, unsafe_allow_html=True)
+                    st.markdown('</div>', unsafe_allow_html=True)
 
-                m_c1, m_c2, m_c3 = st.columns(3)
-                m_c1.metric("Fire Precision", f"{metrics['fire_precision'] * 100:.2f}%")
-                m_c2.metric("Fire F1-Score", f"{metrics['fire_f1'] * 100:.2f}%")
-                m_c3.metric("False Negatives", f"{metrics['fire_false_negatives']}")
-
-                st.markdown("""
-                <div style="font-size: 0.85rem; color: #94a3b8; background: rgba(7, 10, 15, 0.6); padding: 14px; border-radius: 10px; margin-top: 16px; border: 1px solid rgba(255,255,255,0.08);">
-                    <strong>False Negative Hazard Priority:</strong> In wildfire computer vision, a False Negative (a missed fire) poses an extreme real-world risk. Lower False Negative count directly reflects safer deployment performance.
-                </div>
-                """, unsafe_allow_html=True)
-                st.markdown('</div>', unsafe_allow_html=True)
-
-            with col_detail2:
-                st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-                st.markdown('<h4 style="margin: 0 0 12px 0; color: #ffffff;">🎯 Confusion Matrix (Test Dataset)</h4>', unsafe_allow_html=True)
-
-                cm = metrics["confusion_matrix"]
-                tp_val = cm[0][0]
-                fn_val = cm[0][1]
-                fp_val = cm[1][0]
-                tn_val = cm[1][1]
-
-                st.markdown(f"""
-                <table class="cm-table-custom">
-                    <tr>
-                        <th style="font-size: 0.8rem; color: #94a3b8;">Ground Truth \\ Prediction</th>
-                        <th style="font-size: 0.8rem; color: #fca5a5;">Predicted FIRE (0)</th>
-                        <th style="font-size: 0.8rem; color: #6ee7b7;">Predicted NON-FIRE (1)</th>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; font-size: 0.85rem; color: #cbd5e1;">Actual FIRE (0)</td>
-                        <td class="cm-cell-custom cm-cell-tp">
-                            <div style="font-size: 1.3rem; font-weight: 800;">{tp_val}</div>
-                            <div style="font-size: 0.72rem;">True Positive (TP)</div>
-                        </td>
-                        <td class="cm-cell-custom cm-cell-fn">
-                            <div style="font-size: 1.3rem; font-weight: 800;">{fn_val}</div>
-                            <div style="font-size: 0.72rem;">False Negative (FN)</div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; font-size: 0.85rem; color: #cbd5e1;">Actual NON-FIRE (1)</td>
-                        <td class="cm-cell-custom cm-cell-fp">
-                            <div style="font-size: 1.3rem; font-weight: 800;">{fp_val}</div>
-                            <div style="font-size: 0.72rem;">False Positive (FP)</div>
-                        </td>
-                        <td class="cm-cell-custom cm-cell-tn">
-                            <div style="font-size: 1.3rem; font-weight: 800;">{tn_val}</div>
-                            <div style="font-size: 0.72rem;">True Negative (TN)</div>
-                        </td>
-                    </tr>
-                </table>
-                """, unsafe_allow_html=True)
-                st.markdown('</div>', unsafe_allow_html=True)
-
-            # Convergence Charts
-            csv_data = load_csv_history(model_info["csv"])
-            if csv_data is not None:
-                st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-                st.markdown(f'<h4 style="margin: 0 0 16px 0; color: #ffffff;">📈 Training & Validation Convergence ({selected_model_name})</h4>', unsafe_allow_html=True)
-
-                ch_c1, ch_c2 = st.columns([1, 1], gap="large")
-
-                with ch_c1:
-                    st.markdown("<h5 style='color: #cbd5e1;'>Accuracy Convergence Curve</h5>", unsafe_allow_html=True)
-                    acc_df = csv_data[['epoch', 'accuracy', 'val_accuracy']].set_index('epoch')
-                    acc_df.columns = ['Train Accuracy', 'Validation Accuracy']
-                    st.line_chart(acc_df)
-
-                with ch_c2:
-                    st.markdown("<h5 style='color: #cbd5e1;'>Loss Convergence Curve</h5>", unsafe_allow_html=True)
-                    loss_df = csv_data[['epoch', 'loss', 'val_loss']].set_index('epoch')
-                    loss_df.columns = ['Train Loss', 'Validation Loss']
-                    st.line_chart(loss_df)
-
-                st.markdown('</div>', unsafe_allow_html=True)
+        # Training history curves if available
+        csv_data = load_csv_history(model_info["csv"])
+        if csv_data is not None:
+            st.markdown('<div class="app-card">', unsafe_allow_html=True)
+            st.markdown(f'<h4 style="margin: 0 0 16px 0; font-size: 1.05rem; color: #FFFFFF;">Training & Validation History ({model_id})</h4>', unsafe_allow_html=True)
+            ch1, ch2 = st.columns([1, 1], gap="large")
+            with ch1:
+                st.markdown("<p style='font-size: 0.85rem; color: #CBD5E1; font-weight: 500;'>Accuracy</p>", unsafe_allow_html=True)
+                acc_df = csv_data[['epoch', 'accuracy', 'val_accuracy']].set_index('epoch')
+                acc_df.columns = ['Train Accuracy', 'Validation Accuracy']
+                st.line_chart(acc_df)
+            with ch2:
+                st.markdown("<p style='font-size: 0.85rem; color: #CBD5E1; font-weight: 500;'>Loss</p>", unsafe_allow_html=True)
+                loss_df = csv_data[['epoch', 'loss', 'val_loss']].set_index('epoch')
+                loss_df.columns = ['Train Loss', 'Validation Loss']
+                st.line_chart(loss_df)
+            st.markdown('</div>', unsafe_allow_html=True)
 
     # ==========================================================================
-    # WORKSPACE 3: CROSS-MODEL COMPARISON MATRIX
+    # TAB 3: BENCHMARKS
     # ==========================================================================
     with tab3:
         st.markdown("""
-        <div style="margin-bottom: 20px;">
-            <h3 style="margin: 0; font-weight: 800; color: #ffffff;">Cross-Architecture Benchmark Leaderboard</h3>
-            <p style="color: #94a3b8; font-size: 0.95rem; margin-top: 4px;">
-                Comparative empirical evaluation of ResNet50, MobileNetV2, and Custom CNN across all performance metrics.
+        <div style="margin-bottom: 18px;">
+            <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #FFFFFF;">Model Benchmarks & Statistical Tests</h3>
+            <p style="color: #94A3B8; font-size: 0.88rem; margin-top: 4px;">
+                Empirical comparison of M1 through M5 across discrimination metrics, edge latency, and significance tests.
             </p>
         </div>
         """, unsafe_allow_html=True)
 
-        rows = []
-        chart_data = []
-
-        for name, info in model_options.items():
-            m_json = load_json_metrics(info["json"])
-            if m_json:
-                rows.append({
-                    "Model Architecture": name,
-                    "Accuracy": f"{m_json['accuracy'] * 100:.2f}%",
-                    "Macro F1": f"{m_json['macro_f1'] * 100:.2f}%",
-                    "ROC-AUC": f"{m_json['roc_auc'] * 100:.2f}%",
-                    "Fire Precision": f"{m_json['fire_precision'] * 100:.2f}%",
-                    "Fire Recall": f"{m_json['fire_recall'] * 100:.2f}%",
-                    "Fire F1": f"{m_json['fire_f1'] * 100:.2f}%",
-                    "False Negatives": m_json['fire_false_negatives'],
-                    "Payload Size": info["size"]
-                })
-                chart_data.append({
-                    "Model": name,
-                    "Accuracy (%)": m_json['accuracy'] * 100,
-                    "Macro F1 (%)": m_json['macro_f1'] * 100,
-                    "Fire Recall (%)": m_json['fire_recall'] * 100
-                })
-
-        if rows:
-            st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-            st.markdown('<h4 style="margin: 0 0 16px 0; color: #ffffff;">📊 Cross-Model Comparison Matrix</h4>', unsafe_allow_html=True)
-
+        # 1. Full Metrics Table
+        st.markdown('<div class="app-card">', unsafe_allow_html=True)
+        st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">1. Test Set Leaderboard (M1–M5)</h4>', unsafe_allow_html=True)
+        fm_path = "results/tables/full_metrics_seed42.csv"
+        if os.path.exists(fm_path):
+            fm_df = pd.read_csv(fm_path)
+            display_cols = ["Model", "Accuracy", "Fire_Precision", "Fire_Recall", "Fire_F1", "Specificity", "ROC_AUC", "PR_AUC", "FN", "FP"]
             st.dataframe(
-                pd.DataFrame(rows),
+                fm_df[display_cols].style.highlight_max(subset=["Accuracy", "Fire_Recall", "ROC_AUC", "PR_AUC"], color="rgba(16, 185, 129, 0.25)"),
                 use_container_width=True,
                 hide_index=True
             )
+        st.markdown("""
+        <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 12px 14px; color: #34D399; font-size: 0.82rem; margin-top: 12px;">
+            <strong>Optimal Fire Recall:</strong> <strong>M5 (MobileNetV2 + CBAM)</strong> achieves the highest Fire Recall (<strong>98.71%</strong>) and reduces False Negatives from 13 down to 7.
+        </div>
+        """, unsafe_allow_html=True)
+        st.markdown('</div>', unsafe_allow_html=True)
 
+        # 2. Side-by-side ROC & PR Curves
+        st.markdown('<div class="app-card">', unsafe_allow_html=True)
+        st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">2. ROC and Precision-Recall Curves</h4>', unsafe_allow_html=True)
+        roc_pr_img = "results/graphs/roc_pr_curves.png"
+        if os.path.exists(roc_pr_img):
+            st.image(roc_pr_img, use_container_width=True, caption="Discriminative power and precision-recall dynamics across all 5 architectures.")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+        # 3. Threshold Analysis
+        st.markdown('<div class="app-card">', unsafe_allow_html=True)
+        st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">3. Operational Threshold Sweep (Validation-Tuned)</h4>', unsafe_allow_html=True)
+        th_curve_img = "results/graphs/threshold_curve.png"
+        if os.path.exists(th_curve_img):
+            st.image(th_curve_img, use_container_width=True, caption="Validation set threshold sweeping targeting False Alarm Rate (FAR) &le; 0.05.")
+
+        th_csv = "results/tables/threshold_analysis.csv"
+        if os.path.exists(th_csv):
+            th_df = pd.read_csv(th_csv)
+            opt_eval = th_df[th_df["Split"] == "TEST_OPTIMAL_EVAL"]
+            st.markdown("<p style='font-size: 0.85rem; color: #CBD5E1; font-weight: 500; margin-top: 14px;'>Test Set Evaluation at Validation-Selected Thresholds:</p>", unsafe_allow_html=True)
+            st.dataframe(opt_eval, use_container_width=True, hide_index=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+        # 4. Statistical Tests
+        st.markdown('<div class="app-card">', unsafe_allow_html=True)
+        st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">4. Statistical Significance Tests</h4>', unsafe_allow_html=True)
+        stat_csv = "results/tables/statistical_tests.csv"
+        if os.path.exists(stat_csv):
+            stat_df = pd.read_csv(stat_csv)
+            st.dataframe(stat_df, use_container_width=True, hide_index=True)
             st.markdown("""
-            <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 12px; padding: 16px 20px; color: #6ee7b7; font-size: 0.9rem; margin-top: 16px;">
-                🏆 <strong>Evaluation Winner:</strong> <strong>ResNet50</strong> delivers the highest overall test accuracy (97.96%), ROC-AUC score (99.82%), and lowest missed fire count (12 False Negatives), establishing it as the top recommendation for high-reliability deployment.
+            <div style="font-size: 0.8rem; color: #94A3B8; background: #0E141D; padding: 12px 14px; border-radius: 8px; margin-top: 12px; border: 1px solid rgba(255,255,255,0.08); line-height: 1.5;">
+                • <strong>McNemar's Test:</strong> Paired discordance on test classifications (exact binomial when discordant pairs &lt; 25; continuity-corrected chi-squared otherwise).<br>
+                • <strong>2,000-Resample Paired Bootstrap:</strong> Empirical 95% confidence intervals and two-sided p-values for ROC-AUC differences.
             </div>
             """, unsafe_allow_html=True)
-            st.markdown('</div>', unsafe_allow_html=True)
+        st.markdown('</div>', unsafe_allow_html=True)
 
-            # Chart
-            st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-            st.markdown('<h4 style="margin: 0 0 16px 0; color: #ffffff;">📈 Performance Comparison Chart</h4>', unsafe_allow_html=True)
+        # 5. Efficiency Benchmark
+        st.markdown('<div class="app-card">', unsafe_allow_html=True)
+        st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">5. CPU Latency and Resource Efficiency</h4>', unsafe_allow_html=True)
+        eff_img = "results/graphs/efficiency_vs_recall.png"
+        if os.path.exists(eff_img):
+            st.image(eff_img, use_container_width=True, caption="Inference latency vs. Fire Recall trade-off on standard CPU hardware.")
 
-            st.bar_chart(pd.DataFrame(chart_data).set_index("Model"))
-            st.markdown('</div>', unsafe_allow_html=True)
+        eff_csv = "results/tables/efficiency_benchmark.csv"
+        if os.path.exists(eff_csv):
+            eff_df = pd.read_csv(eff_csv)
+            st.dataframe(eff_df, use_container_width=True, hide_index=True)
+        st.markdown('</div>', unsafe_allow_html=True)
 
-            # Tradeoffs
-            st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-            st.markdown('<h4 style="margin: 0 0 16px 0; color: #ffffff;">⚖️ Deployment & Trade-off Analysis</h4>', unsafe_allow_html=True)
-
-            tc1, tc2, tc3 = st.columns(3)
-
-            with tc1:
-                st.markdown("""
-                <div style="background: rgba(7, 10, 15, 0.6); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 12px; padding: 18px;">
-                    <div style="font-weight: 800; color: #34d399; margin-bottom: 8px;">ResNet50 (Transfer Learning)</div>
-                    <div style="font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
-                        • <strong>Strength:</strong> Highest precision and lowest false negatives.<br>
-                        • <strong>Trade-off:</strong> 91.8 MB weight size.<br>
-                        • <strong>Target Environment:</strong> Centralized cloud servers.
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            with tc2:
-                st.markdown("""
-                <div style="background: rgba(7, 10, 15, 0.6); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 12px; padding: 18px;">
-                    <div style="font-weight: 800; color: #60a5fa; margin-bottom: 8px;">MobileNetV2 (Transfer Learning)</div>
-                    <div style="font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
-                        • <strong>Strength:</strong> 10× smaller payload (8.9 MB), high frame rate.<br>
-                        • <strong>Trade-off:</strong> Slight ~2% accuracy drop vs ResNet.<br>
-                        • <strong>Target Environment:</strong> Drones & edge hardware.
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            with tc3:
-                st.markdown("""
-                <div style="background: rgba(7, 10, 15, 0.6); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 12px; padding: 18px;">
-                    <div style="font-weight: 800; color: #fde047; margin-bottom: 8px;">Custom 4-Layer CNN</div>
-                    <div style="font-size: 0.85rem; color: #cbd5e1; line-height: 1.5;">
-                        • <strong>Strength:</strong> Ultra-compact (2.1 MB), zero pretrained dependencies.<br>
-                        • <strong>Trade-off:</strong> Lower precision & higher false negatives.<br>
-                        • <strong>Target Environment:</strong> Lightweight baseline reference.
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            st.markdown('</div>', unsafe_allow_html=True)
+        # 6. Grad-CAM Comparison Showcase
+        st.markdown('<div class="app-card">', unsafe_allow_html=True)
+        st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">6. Grad-CAM Comparison: M4 vs. M5</h4>', unsafe_allow_html=True)
+        gradcam_img = "results/graphs/gradcam_m4_vs_m5.png"
+        if os.path.exists(gradcam_img):
+            st.image(gradcam_img, use_container_width=True, caption="Visual explanation comparison across True Positive, True Negative, False Positive, and False Negative recovery cases.")
+        st.markdown('</div>', unsafe_allow_html=True)
 
     # ==========================================================================
-    # WORKSPACE 4: SYSTEM DOCUMENTATION
+    # TAB 4: ARCHITECTURE
     # ==========================================================================
     with tab4:
         st.markdown("""
-        <div style="margin-bottom: 20px;">
-            <h3 style="margin: 0; font-weight: 800; color: #ffffff;">System Architecture & Dataset Specs</h3>
-            <p style="color: #94a3b8; font-size: 0.95rem; margin-top: 4px;">
-                Technical specifications of dataset cleaning pipelines, model topologies, and training hyperparameters.
+        <div style="margin-bottom: 18px;">
+            <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #FFFFFF;">System Architecture & Reproducibility</h3>
+            <p style="color: #94A3B8; font-size: 0.88rem; margin-top: 4px;">
+                Technical specifications, dataset partition statistics, and execution instructions.
             </p>
         </div>
         """, unsafe_allow_html=True)
@@ -902,29 +872,39 @@ def main():
         d1, d2 = st.columns([1, 1], gap="large")
 
         with d1:
-            st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-            st.markdown('<h4 style="margin: 0 0 14px 0; color: #ffffff;">📂 Dataset Partitioning & Cleaning</h4>', unsafe_allow_html=True)
+            st.markdown('<div class="app-card">', unsafe_allow_html=True)
+            st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">Dataset Protocol</h4>', unsafe_allow_html=True)
             st.markdown("""
-            The benchmark dataset comprises high-resolution aerial and ground-level forestry images partitioned into **Fire** and **Non-Fire** classes.
-            
-            - **Total Cleaned Image Count:** 5,380 samples
-            - **Training Partition (60%):** 3,230 images
-            - **Validation Partition (20%):** 1,073 images
-            - **Test Partition (20%):** 1,077 untouched evaluation samples
-            - **Input Resolution:** 224 × 224 pixels (3-channel RGB)
-            - **Class Balance:** ~50/50 Fire to Non-Fire ratio
+            - **Source Dataset:** `Forest-Fire-Cleaned-dataV2`
+            - **Deduplication:** SHA-256 exact matching and Perceptual Hash (`imagehash.phash`) near-duplicate scanning (Hamming distance &le; 6).
+            - **Total Cleaned Images:** 5,720 JPEG images
+              - **Train:** 4,097 (1,924 Fire, 2,173 Non-Fire)
+              - **Val:** 546 (280 Fire, 266 Non-Fire)
+              - **Test:** 1,077 (542 Fire, 535 Non-Fire)
+            - **Resolution Range:** 148 × 100 px up to 5,820 × 3,880 px (standardized to 224 × 224 RGB).
+            - **Class Imbalance Handling:** Dynamic inverse class weighting derived strictly from training split ($W_0=1.0647$, $W_1=0.9427$).
             """, unsafe_allow_html=True)
             st.markdown('</div>', unsafe_allow_html=True)
 
         with d2:
-            st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-            st.markdown('<h4 style="margin: 0 0 14px 0; color: #ffffff;">⚙️ Hyperparameters & Training Setup</h4>', unsafe_allow_html=True)
+            st.markdown('<div class="app-card">', unsafe_allow_html=True)
+            st.markdown('<h4 style="margin: 0 0 14px 0; font-size: 1.05rem; color: #FFFFFF;">Execution Order</h4>', unsafe_allow_html=True)
             st.markdown("""
-            - **Optimizer:** Adam (Initial LR = 0.001 with `ReduceLROnPlateau`)
-            - **Loss Function:** Binary Crossentropy
-            - **Batch Size:** 32 samples per mini-batch
-            - **Augmentations:** Horizontal Flip, Random Rotation (±15°), Zoom (±10%)
-            - **Execution Engine:** Keras / TensorFlow 2.x GPU Backend
+            ```bash
+            # Step 1: pHash audit & baseline predictions export
+            python step1_data_and_baselines.py
+
+            # Step 2: Sequential two-stage training of M4 & M5
+            python step2_train_m4_m5.py --seed 42
+
+            # Step 3: Statistical evaluation, thresholds & Grad-CAM
+            python step3_eval_stats_gradcam.py
+
+            # Step 4: Launch web application
+            streamlit run app.py
+            ```
+            - **Environment:** Python 3.13.14 | TensorFlow 2.21.0 | Keras 3.15.1
+            - **CBAM Module:** Custom serializable Keras 3 layer using `keras.ops`.
             """, unsafe_allow_html=True)
             st.markdown('</div>', unsafe_allow_html=True)
 
@@ -932,9 +912,8 @@ def main():
     # D. FOOTER
     # --------------------------------------------------------------------------
     st.markdown("""
-    <div class="cyber-footer">
-        🌲 <strong>Forest Guardian AI</strong> — Enterprise Autonomous Wildfire Computer Vision Suite<br>
-        Developed with TensorFlow 2.x & Streamlit.
+    <div class="page-footer">
+        Forest Guardian AI is an academic evaluation suite operating in offline inference mode. Not connected to emergency telemetry dispatch systems.
     </div>
     """, unsafe_allow_html=True)
 
